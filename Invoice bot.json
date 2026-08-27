@@ -1,0 +1,971 @@
+{
+  "name": "Invoice bot",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {
+          "download": false
+        }
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -3840,
+        -400
+      ],
+      "id": "36101bb2-7cea-443a-90d5-7f35d409af0c",
+      "name": "Telegram Trigger1",
+      "webhookId": "7fe0302c-644d-4e9a-945e-afd12a9f1f5e",
+      "credentials": {
+        "telegramApi": {
+          "id": "WJuNpTc3zJ4Y03tB",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "list",
+          "cachedResultName": "models/gemini-3.5-flash-lite"
+        },
+        "text": "You are an invoice data extraction assistant.\n\nAnalyze the provided image and determine whether it contains an invoice or receipt.\n\nRules:\n1. If the image is NOT an invoice or receipt, return exactly:\n{}\n2. If the invoice is unreadable or the required information cannot be identified, return:\n{}\n3. Output ONLY valid JSON. Do not include markdown, explanations, or any additional text.\n4. Do not guess or infer missing values. If a required value cannot be determined, use an empty value.\n5. Extract all visible line items.\n\nReturn the JSON in the following format:\n\n{\n  \"invoiceNumber\": \"\",\n  \"invoiceDate\": \"\",\n  \"vendorName\": \"\",\n  \"currency\": \"\",\n  \"items\": [\n    {\n      \"description\": \"\",\n      \"quantity\": 0,\n      \"unitPrice\": 0,\n      \"totalPrice\": 0\n    }\n  ],\n  \"subtotal\": 0,\n  \"tax\": 0,\n  \"total\": 0\n}\n\nExtraction guidelines:\n- \"items\" must contain every invoice line item that has a price.\n- Use numeric values (no currency symbols or thousands separators) for all monetary fields.\n- Preserve the exact item descriptions from the invoice.\n- If quantity, unit price, or total price for an item is not available, use 0.\n- If there are no identifiable line items, return an empty array for \"items\".\n- If subtotal or tax are not present, use 0.\n- The \"total\" field must contain the final invoice amount shown on the invoice.\n- Return ONLY the JSON object and nothing else.",
+        "inputType": "binary",
+        "binaryPropertyName": "=data",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        -3088,
+        -624
+      ],
+      "id": "5fee0ba1-bad2-4ca5-8d1b-0c1421cd39c3",
+      "name": "Analyze an image",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "DC0pWXIubjSGLZvR",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $json.message.photo[1].file_id }}",
+        "additionalFields": {
+          "mimeType": "image/jpeg"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -3248,
+        -624
+      ],
+      "id": "4d692b35-4e4c-4698-9d2f-d179fbf29d4d",
+      "name": "Get a file",
+      "webhookId": "4f13401d-8dde-40bc-885a-0321e93ff965",
+      "credentials": {
+        "telegramApi": {
+          "id": "WJuNpTc3zJ4Y03tB",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.content.parts[0].text;\n\n// Remove Markdown code fences if the LLM added them\nconst cleaned = raw\n  .replace(/^```json\\s*/i, '')\n  .replace(/^```\\s*/i, '')\n  .replace(/\\s*```$/i, '')\n  .trim();\n\n// Convert the JSON string into an actual JSON object\nconst invoice = JSON.parse(cleaned);\n\nreturn {\n  json: invoice\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2912,
+        -624
+      ],
+      "id": "83814db8-0fd4-44db-aee4-cd8c6ae970d9",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "resource": "spreadsheet",
+        "title": "={{ $json.value }}",
+        "sheetsUi": {
+          "sheetValues": [
+            {
+              "title": "sheet1"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -2544,
+        -208
+      ],
+      "id": "b42ee773-5711-41ad-a078-a3268e0f5558",
+      "name": "Create spreadsheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "6S6wrvoduDes6Dxf",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "message.text",
+              "value": "={{ $json?.message?.text || null }}"
+            },
+            {
+              "name": "message.photo",
+              "value": "={{ $json?.message?.photo || [] }}"
+            }
+          ]
+        },
+        "options": {
+          "dotNotation": true
+        }
+      },
+      "id": "bef64686-4797-41b9-b006-faaebaa2d267",
+      "name": "PreProcessing",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        -3632,
+        -496
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message.photo }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "array",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    },
+                    "id": "47cf5019-ca08-4727-a941-8808a88cb2e1"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "photo"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "f6cb2a5f-fa96-48d4-9dba-4e1c5b4718ce",
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "={{null}}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEquals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "text"
+            }
+          ]
+        },
+        "options": {
+          "allMatchingOutputs": false
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -3472,
+        -512
+      ],
+      "id": "702b8481-abbd-4011-bc6e-b809c373700c",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "/",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notStartsWith"
+                    },
+                    "id": "ef0c2dfa-c2b1-4644-989a-2e3cb56e2153"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "invalid input"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "a449422b-7565-4e57-8ff0-e4b36dadf365",
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "/newxl",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "new excel"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "2e14d37c-8206-44bb-9639-50851c19b3df",
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "/switchxl",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "switch excel"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -3232,
+        -352
+      ],
+      "id": "483da351-43f3-4ec1-9ee6-79631515126d",
+      "name": "Switch1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $input.first().json.message.text;\n\nconst value = text.replace(/^\\/newxl\\s*/, '');\n\nreturn {\n  value\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2752,
+        -208
+      ],
+      "id": "e999f3a7-3835-447b-b804-c08877843461",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "HNhGbdPSyqXK2SZ3",
+          "mode": "list",
+          "cachedResultName": "current_excel",
+          "cachedResultUrl": "/projects/JDQw2LKrlLxnjVrj/datatables/HNhGbdPSyqXK2SZ3"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "1"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "file_name": "={{ $json.file_name }}"
+          },
+          "matchingColumns": [
+            "file_name"
+          ],
+          "schema": [
+            {
+              "id": "file_name",
+              "displayName": "file_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -2144,
+        -96
+      ],
+      "id": "177262b6-8b6b-4438-8da7-77c7f4dc7b6f",
+      "name": "Update row(s)"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "KKcQUQyqOyGNeWXw",
+          "mode": "list",
+          "cachedResultName": "excel_files",
+          "cachedResultUrl": "/projects/JDQw2LKrlLxnjVrj/datatables/KKcQUQyqOyGNeWXw"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "file_name",
+              "keyValue": "={{ $json.properties.title }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "file_name": "={{ $json.properties.title }}",
+            "doc_url": "={{ $json.spreadsheetUrl }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "doc_url",
+              "displayName": "doc_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "file_name",
+              "displayName": "file_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -2368,
+        -96
+      ],
+      "id": "be768a9f-c993-4052-b6d0-1e900ff30d43",
+      "name": "Upsert row(s)"
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $input.first().json.message.text;\n\nconst value = text.replace(/^\\/switchxl\\s*/, '');\n\nreturn {\n  value\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -3072,
+        -112
+      ],
+      "id": "a9979936-5441-4924-ab72-bcd774ce59eb",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "HNhGbdPSyqXK2SZ3",
+          "mode": "list",
+          "cachedResultName": "current_excel",
+          "cachedResultUrl": "/projects/JDQw2LKrlLxnjVrj/datatables/HNhGbdPSyqXK2SZ3"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "1"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "file_name": "={{ $json.value }}"
+          },
+          "matchingColumns": [
+            "file_name"
+          ],
+          "schema": [
+            {
+              "id": "file_name",
+              "displayName": "file_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -2880,
+        -32
+      ],
+      "id": "e64e49e4-8961-4886-91f9-127aa8c6ac2e",
+      "name": "Update row(s)1"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "items",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        -2720,
+        -624
+      ],
+      "id": "21ce9316-07b8-4df0-9351-4ba4a985bc92",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -2144,
+        -544
+      ],
+      "id": "47741b6c-82fc-4b8f-84e2-8fd805e885ef",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "excel updated",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1936,
+        -592
+      ],
+      "id": "f7b87a2d-6474-4847-9286-4d8dd0e5ff4e",
+      "name": "Send a text message",
+      "webhookId": "19dabd38-2899-4015-9237-3947d0667a7f",
+      "credentials": {
+        "telegramApi": {
+          "id": "WJuNpTc3zJ4Y03tB",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "invalid input use /newxl or /switchxl",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -2896,
+        -400
+      ],
+      "id": "6d08a63a-7743-46ac-93ae-f812d474d405",
+      "name": "Send a text message1",
+      "webhookId": "19dabd38-2899-4015-9237-3947d0667a7f",
+      "credentials": {
+        "telegramApi": {
+          "id": "WJuNpTc3zJ4Y03tB",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -2288,
+        -768
+      ],
+      "id": "4db1bf0d-93ab-4738-9779-36a893867fab",
+      "name": "Merge1"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "HNhGbdPSyqXK2SZ3",
+          "mode": "list",
+          "cachedResultName": "current_excel",
+          "cachedResultUrl": "/projects/JDQw2LKrlLxnjVrj/datatables/HNhGbdPSyqXK2SZ3"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "1"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -2592,
+        -848
+      ],
+      "id": "2d556072-609a-4406-b1ac-5d00f8891281",
+      "name": "Get row(s)"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "KKcQUQyqOyGNeWXw",
+          "mode": "list",
+          "cachedResultName": "excel_files",
+          "cachedResultUrl": "/projects/JDQw2LKrlLxnjVrj/datatables/KKcQUQyqOyGNeWXw"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "file_name",
+              "keyValue": "={{ $json.file_name }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -2432,
+        -928
+      ],
+      "id": "afc7c96c-9eec-4860-be5e-7991bb0630fa",
+      "name": "Get row(s)1"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.doc_url }}",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "sheet1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "description": "={{ $json.description }}",
+            "quantity": "={{ $json.quantity }}",
+            "unitPrice": "={{ $json.unitPrice }}",
+            "totalPrice": "={{ $json.totalPrice }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "quantity",
+              "displayName": "quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "unitPrice",
+              "displayName": "unitPrice",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "totalPrice",
+              "displayName": "totalPrice",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -2320,
+        -448
+      ],
+      "id": "43f64e45-f730-48e8-b8f4-f8cdde204127",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "6S6wrvoduDes6Dxf",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger1": {
+      "main": [
+        [
+          {
+            "node": "PreProcessing",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get a file": {
+      "main": [
+        [
+          {
+            "node": "Analyze an image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze an image": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create spreadsheet": {
+      "main": [
+        [
+          {
+            "node": "Upsert row(s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PreProcessing": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Get a file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Switch1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch1": {
+      "main": [
+        [
+          {
+            "node": "Send a text message1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Create spreadsheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert row(s)": {
+      "main": [
+        [
+          {
+            "node": "Update row(s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Update row(s)1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Get row(s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update row(s)": {
+      "main": [
+        []
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a text message": {
+      "main": [
+        []
+      ]
+    },
+    "Send a text message1": {
+      "main": [
+        []
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s)": {
+      "main": [
+        [
+          {
+            "node": "Get row(s)1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s)1": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "4ca35680-576a-45aa-9326-e2550cbbaca7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "15566102c5dc3391288d4eefe0fa6eeb00877e14b1b90654e6ced9fb7641f5af"
+  },
+  "nodeGroups": [],
+  "id": "Dn9G2v5TpMxLUGfq",
+  "tags": []
+}
